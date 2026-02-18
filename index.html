@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CARO ALL-IN-ONE: THE CREATOR EDITION</title>
+    <style>
+        :root { --p1: #007bff; --p2: #dc3545; --bg: #f8f9fa; --cell: #fff; }
+        body { margin: 0; font-family: 'Segoe UI', sans-serif; background: var(--bg); display: flex; flex-direction: column; height: 100vh; transition: 0.5s; }
+        header { padding: 15px; background: #222; color: #fff; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 2px 10px rgba(0,0,0,0.3); }
+        .menu { display: flex; gap: 10px; }
+        select { padding: 8px; border-radius: 5px; border: none; font-weight: bold; cursor: pointer; }
+        #viewport { flex: 1; overflow: auto; display: flex; justify-content: center; align-items: center; padding: 20px; }
+        #board { display: grid; grid-template-columns: repeat(20, 35px); grid-template-rows: repeat(20, 35px); gap: 1px; background: #ccc; border: 2px solid #222; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
+        .cell { background: var(--cell); width: 35px; height: 35px; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; font-weight: bold; cursor: pointer; transition: 0.1s; }
+        .cell:hover { background: #eee; }
+        .cell.x { color: var(--p1); }
+        .cell.o { color: var(--p2); }
+        .cell.last { background: #fff3cd !important; outline: 2px solid #ffc107; z-index: 1; }
+        #ego-chat { position: fixed; bottom: 20px; right: 20px; background: #000; color: #ff00ff; padding: 10px; border-radius: 5px; display: none; border: 1px solid #ff00ff; font-size: 0.8rem; }
+        /* Dark mode cho Mirror Ego */
+        body.dark { background: #0a0a0a; }
+        body.dark #board { border-color: #ff00ff; background: #333; }
+        body.dark .cell { background: #000; color: #eee; }
+    </style>
+</head>
+<body onload="init()">
+    <header>
+        <div style="font-weight: 900; letter-spacing: 1px;">CARO MULTIVERSE</div>
+        <div class="menu">
+            <select id="bot-level" onchange="changeMode()">
+                <option value="v1">V1-V9: TẬP SỰ</option>
+                <option value="v21n">V21: CHIẾN BINH</option>
+                <option value="v21h" selected>V21: SIÊU KHÓ (FFLAG)</option>
+                <option value="v22">V22: MIRROR EGO</option>
+            </select>
+            <button onclick="location.reload()" style="padding:8px 15px; border-radius:5px; border:none; background:#28a745; color:white; font-weight:bold; cursor:pointer;">RESET</button>
+        </div>
+    </header>
+
+    <div id="viewport"><div id="board"></div></div>
+    <div id="ego-chat"></div>
+
+    <script>
+        const SIZE = 20;
+        let board = Array(SIZE).fill().map(() => Array(SIZE).fill(null));
+        let active = true;
+
+        function init() {
+            const b = document.getElementById('board');
+            b.innerHTML = '';
+            for(let r=0; r<SIZE; r++) {
+                for(let c=0; c<SIZE; c++) {
+                    const d = document.createElement('div');
+                    d.className = 'cell'; d.id = `c-${r}-${c}`;
+                    d.onclick = () => play(r, c);
+                    b.appendChild(d);
+                }
+            }
+        }
+
+        function changeMode() {
+            const mode = document.getElementById('bot-level').value;
+            document.body.className = (mode === 'v22') ? 'dark' : '';
+            if(mode === 'v22') alert("CẢNH BÁO: BẠN ĐANG ĐỐI MẶT VỚI BẢN NGÃ CỦA CHÍNH MÌNH.");
+        }
+
+        function play(r, c) {
+            if(!active || board[r][c]) return;
+            update(r, c, 'X');
+            if(check(r, c, 'X')) return end("Huyền thoại! Sếp đã vả rụng Bot.");
+            active = false;
+            setTimeout(bot, 100);
+        }
+
+        function bot() {
+            const mode = document.getElementById('bot-level').value;
+            let m;
+            if(mode === 'v1') m = getMove(1e3, 1.1e3, 10, 15);
+            else if(mode === 'v21n') m = getMove(1e6, 1.2e6, 1e3, 1.1e3);
+            else if(mode === 'v21h') m = getMove(1e15, 1e16, 1e9, 1.2e9);
+            else m = getMove(1e18, 1e19, 1e12, 1.5e12); // V22 Mirror
+
+            if(m) {
+                update(m.r, m.c, 'O');
+                if(mode === 'v22') showChat();
+                if(check(m.r, m.c, 'O')) return end(mode === 'v22' ? "Bản sao đã thắng. Bạn quá yếu." : "Bot thắng! Thử lại không?");
+            }
+            active = true;
+        }
+
+        function getMove(p4, b4, p3, b3) {
+            let best = -Infinity, moves = [];
+            for(let r=0; r<SIZE; r++) {
+                for(let c=0; c<SIZE; c++) {
+                    if(!board[r][c] && near(r, c)) {
+                        let s = 0; const dirs = [[1,0],[0,1],[1,1],[1,-1]];
+                        for(let [dr, dc] of dirs) {
+                            let p = cnt(r, c, dr, dc, 'X'), b = cnt(r, c, dr, dc, 'O');
+                            if(b >= 4) s += b4; else if(p >= 4) s += p4;
+                            else if(p >= 3) s += p3;
+                            s += p * 100 + b * 150;
+                        }
+                        if(s > best) { best = s; moves = [{r, c}]; }
+                        else if(s === best) moves.push({r, c});
+                    }
+                }
+            }
+            return moves[Math.floor(Math.random()*moves.length)];
+        }
+
+        function cnt(r, c, dr, dc, p) {
+            let n = 0;
+            for(let i=1; i<5; i++) if(board[r+dr*i]?.[c+dc*i] === p) n++; else break;
+            for(let i=1; i<5; i++) if(board[r-dr*i]?.[c-dc*i] === p) n++; else break;
+            return n;
+        }
+
+        function update(r, c, p) {
+            board[r][c] = p; const el = document.getElementById(`c-${r}-${c}`);
+            el.innerText = p; el.className = `cell ${p.toLowerCase()} last`;
+            document.querySelectorAll('.cell').forEach(it => { if(it !== el) it.classList.remove('last'); });
+        }
+
+        function check(r, c, p) {
+            const dirs = [[1,0],[0,1],[1,1],[1,-1]];
+            for(let [dr, dc] of dirs) {
+                let n = 1;
+                for(let i=1; i<5; i++) if(board[r+dr*i]?.[c+dc*i] === p) n++; else break;
+                for(let i=1; i<5; i++) if(board[r-dr*i]?.[c-dc*i] === p) n++; else break;
+                if(n >= 5) return true;
+            }
+            return false;
+        }
+
+        function near(r, c) {
+            for(let i=-1; i<=1; i++) for(let j=-1; j<=1; j++) if(board[r+i]?.[c+j]) return true;
+            return (r==10 && c==10);
+        }
+
+        function showChat() {
+            const msgs = ["Yếu đuối!", "Mày đang nghĩ gì tao biết hết.", "Mirroring...", "Kết thúc đi."];
+            const chat = document.getElementById('ego-chat');
+            chat.innerText = msgs[Math.floor(Math.random()*msgs.length)];
+            chat.style.display = 'block';
+            setTimeout(() => chat.style.display = 'none', 1500);
+        }
+
+        function end(m) { alert(m); location.reload(); }
+    </script>
+</body>
+</html>
